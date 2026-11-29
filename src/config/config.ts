@@ -3,6 +3,11 @@ import os from "node:os";
 import path from "node:path";
 
 import { ConfigError } from "../errors";
+import {
+  parsePermissions,
+  type RawPermissions,
+  type ResolvedPermissions,
+} from "../permissions";
 
 export type OutputFormat = "auto" | "table" | "json";
 
@@ -20,6 +25,8 @@ export interface RawProfile {
   /** Name of an env var holding the appSecret; takes precedence over `appSecret`. */
   appSecretEnv?: string;
   timeoutMs?: number;
+  /** Read/write policy for this environment. Defaults to readonly. */
+  permissions?: RawPermissions;
 }
 
 export interface RawConfig {
@@ -52,6 +59,7 @@ export interface ResolvedProfile {
   appKeySource: string;
   appSecretSource: string;
   timeoutMs: number;
+  permissions: ResolvedPermissions;
 }
 
 export interface LoadConfigOptions {
@@ -183,6 +191,7 @@ function parseJsonConfig(configPath: string): RawConfig {
     asString(profile.appSecret, `profiles.${name}.appSecret`);
     asString(profile.appSecretEnv, `profiles.${name}.appSecretEnv`);
     toPositiveInteger(profile.timeoutMs, `profiles.${name}.timeoutMs`);
+    parsePermissions(profile.permissions, `profiles.${name}.permissions`);
   }
 
   if (config.defaultProfile !== undefined && typeof config.defaultProfile !== "string") {
@@ -337,6 +346,7 @@ export function resolveProfile(
     appKeySource: appKey.source,
     appSecretSource: appSecret.source,
     timeoutMs: raw.timeoutMs ?? config.timeoutMs,
+    permissions: parsePermissions(raw.permissions, `profiles.${name}.permissions`),
   };
 }
 

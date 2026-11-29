@@ -5,13 +5,20 @@
       "baseUrl": "http://qiyukf.com",
       "appKey": "<七鱼测试工作区 appKey>",
       "appSecret": "<七鱼测试工作区 appSecret>",
-      "timeoutMs": 15000
+      "timeoutMs": 15000,
+      "permissions": {
+        "mode": "readonly"
+      }
     },
     "online": {
       "baseUrl": "http://qiyukf.com",
       "appKey": "<七鱼线上工作区 appKey>",
       "appSecret": "<七鱼线上工作区 appSecret>",
-      "timeoutMs": 15000
+      "timeoutMs": 15000,
+      "permissions": {
+        "mode": "readwrite",
+        "deny": ["wecall.*"]
+      }
     }
   },
   "output": {

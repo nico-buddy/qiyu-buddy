@@ -1,8 +1,11 @@
 import type { ResolvedConfig, ResolvedProfile } from "../config/config";
 import { ParamError } from "../errors";
 import type { QiyuClientLike } from "../qiyu/client";
+import type { WecallClientLike } from "../qiyu/wecall";
 
 export interface CliFlags {
+  /** Dynamic per-command flags are declared in commands/api.ts. */
+  [key: string]: string | boolean | undefined;
   profile?: string;
   config?: string;
   format?: string;
@@ -18,6 +21,7 @@ export interface CommandContext {
   config: ResolvedConfig;
   profile: ResolvedProfile;
   client: QiyuClientLike;
+  wecall: WecallClientLike;
   env: NodeJS.ProcessEnv;
   cwd: string;
   flags: CliFlags;

@@ -114,7 +114,20 @@ export class QiyuClient implements QiyuClientLike {
  * (e.g. message = "[{...},{...}]"), while other endpoints use `data`.
  */
 export function extractData(raw: Record<string, unknown>): unknown {
-  if (raw.data !== undefined) return raw.data;
+  if (raw.data !== undefined) {
+    // Ipcc list and some session APIs wrap JSON in a `data` string.
+    if (typeof raw.data === "string") {
+      const trimmed = raw.data.trim();
+      if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+        try {
+          return JSON.parse(trimmed);
+        } catch {
+          return raw.data;
+        }
+      }
+    }
+    return raw.data;
+  }
   const message = raw.message;
   if (typeof message === "string") {
     const trimmed = message.trim();
@@ -129,19 +142,19 @@ export function extractData(raw: Record<string, unknown>): unknown {
   return undefined;
 }
 
-interface HttpResponse {
+export interface HttpResponse {
   status: number;
   bodyText: string;
 }
 
-interface HttpOptions {
+export interface HttpOptions {
   method: string;
   headers: Record<string, string>;
   body: string;
   timeoutMs: number;
 }
 
-function request(url: string, options: HttpOptions): Promise<HttpResponse> {
+export function request(url: string, options: HttpOptions): Promise<HttpResponse> {
   const target = new URL(url);
   const isHttps = target.protocol === "https:";
 

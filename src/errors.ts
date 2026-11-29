@@ -8,6 +8,7 @@
 export type ErrorCode =
   | "USAGE"
   | "CONFIG"
+  | "PERMISSION"
   | "AUTH"
   | "UPSTREAM"
   | "TIMEOUT"
@@ -17,6 +18,8 @@ export type ErrorCode =
 export const EXIT_CODES: Record<ErrorCode, number> = {
   USAGE: 2,
   CONFIG: 2,
+  // Local policy refusal, distinct from remote business failures (1).
+  PERMISSION: 3,
   AUTH: 1,
   UPSTREAM: 1,
   TIMEOUT: 4,
@@ -60,6 +63,13 @@ export class ConfigError extends QiyuError {
   constructor(message: string, detail?: Record<string, unknown>) {
     super("CONFIG", message, detail);
     this.name = "ConfigError";
+  }
+}
+
+export class PermissionError extends QiyuError {
+  constructor(message: string, detail?: Record<string, unknown>) {
+    super("PERMISSION", message, detail);
+    this.name = "PermissionError";
   }
 }
 

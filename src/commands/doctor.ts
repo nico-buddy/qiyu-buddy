@@ -1,4 +1,5 @@
 import { maskSecret } from "../config/config";
+import { describePermissions } from "../permissions";
 import { TEMPLATE_LIST_PATH } from "../qiyu/client";
 import type { CommandContext, CommandResult } from "./types";
 
@@ -17,6 +18,8 @@ export async function runDoctorCommand(ctx: CommandContext): Promise<CommandResu
       appKeySource: ctx.profile.appKeySource,
       appSecretSource: ctx.profile.appSecretSource,
       timeoutMs: ctx.profile.timeoutMs,
+      permissions: describePermissions(ctx.profile.permissions),
+      permissionsConfigured: ctx.profile.permissions.configured,
       templateCount: count,
       reachable: true,
     },

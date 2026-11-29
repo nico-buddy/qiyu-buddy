@@ -40,6 +40,7 @@ function makeCtx(
       timeoutMs: 1000,
     } as ResolvedProfile,
     client,
+    wecall: client,
     env: {},
     cwd: process.cwd(),
     flags,

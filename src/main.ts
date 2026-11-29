@@ -1,6 +1,13 @@
 import os from "node:os";
-import { parseArgs } from "node:util";
+import { parseArgs, type ParseArgsConfig } from "node:util";
 
+import {
+  API_COMMANDS,
+  API_FLAG_NAMES,
+  commandHelp,
+  resolveOperation,
+  runApiCommand,
+} from "./commands/api";
 import { runDoctorCommand } from "./commands/doctor";
 import { runTemplateCommand } from "./commands/template";
 import {
@@ -33,10 +40,24 @@ import {
   type SuccessEnvelope,
 } from "./output/envelope";
 import { renderError, renderSuccess } from "./output/format";
+import { assertPermission } from "./permissions";
 import { QiyuClient, type QiyuClientLike } from "./qiyu/client";
+import { WecallClient, type WecallClientLike } from "./qiyu/wecall";
 import { VERSION } from "./version";
 
-const COMMANDS = new Set(["template", "doctor"]);
+const COMMANDS = new Set(["template", "doctor", ...Object.keys(API_COMMANDS)]);
+const GLOBAL_FLAGS = new Set([
+  "profile",
+  "config",
+  "format",
+  "status",
+  "grep",
+  "columns",
+  "timeout",
+  "help",
+  "version",
+  ...API_FLAG_NAMES,
+]);
 
 export interface CliDeps {
   stdout?: NodeJS.WritableStream;
@@ -46,6 +67,7 @@ export interface CliDeps {
   homeDir?: string;
   stdoutIsTTY?: boolean;
   clientFactory?: (profile: ResolvedProfile) => QiyuClientLike;
+  wecallClientFactory?: (profile: ResolvedProfile) => WecallClientLike;
 }
 
 interface ParsedCli {
@@ -54,22 +76,20 @@ interface ParsedCli {
 }
 
 function parseCliArgs(argv: string[]): ParsedCli {
+  const options: NonNullable<ParseArgsConfig["options"]> = {
+    help: { type: "boolean", short: "h" },
+    version: { type: "boolean", short: "v" },
+  };
+  for (const name of GLOBAL_FLAGS) {
+    if (name === "help" || name === "version") continue;
+    options[name] = { type: "string" };
+  }
   try {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
       strict: true,
-      options: {
-        profile: { type: "string" },
-        config: { type: "string" },
-        format: { type: "string" },
-        status: { type: "string" },
-        grep: { type: "string" },
-        columns: { type: "string" },
-        timeout: { type: "string" },
-        help: { type: "boolean", short: "h" },
-        version: { type: "boolean", short: "v" },
-      },
+      options,
     });
     return { values: values as CliFlags, positionals };
   } catch (err) {
@@ -77,31 +97,48 @@ function parseCliArgs(argv: string[]): ParsedCli {
   }
 }
 
-const HELP = `qiyub ${VERSION} — 七鱼工单模板 CLI（只读）
-
-用法:
-  qiyub template list [--status -1|0|1] [--grep <kw>] [--columns a,b]
-  qiyub template fields <templateId> [--columns a,b]
-  qiyub doctor                       # 校验配置、连通性与签名
-
-全局参数:
-  --profile <name>   选择 profile（默认取 defaultProfile / QIYUB_PROFILE）
-  --config <path>    指定配置文件（或 QIYUB_CONFIG）
-  --format table|json|auto
-  --timeout <ms>     覆盖 profile 超时
-  -h, --help / -v, --version
-
-环境变量:
-  QIYUB_CONFIG / QIYUB_PROFILE / QIYUB_APP_KEY / QIYUB_APP_SECRET
-
-示例:
-  qiyub template list
-  qiyub template list --profile online --grep 关怀
-  qiyub template fields 6099400
-  qiyub template fields 6099400 --format json | jq '.data'
-
-退出码: 0 成功 / 1 业务或上游失败 / 2 用法或配置错误 / 4 网络或超时
-`;
+const HELP = (() => {
+  const lines = [
+    `qiyub ${VERSION} — 七鱼工单模板 CLI / OpenAPI 客户端`,
+    "",
+    "用法:",
+    "  qiyub <命令> <子命令> [参数]",
+    "  qiyub <命令> --help          查看该命令支持的子命令",
+    "",
+    "命令:",
+    "  template list|fields         工单模板（读）",
+    "  doctor                       配置 / 连通性 / 签名自检（读）",
+  ];
+  for (const [name, spec] of Object.entries(API_COMMANDS)) {
+    lines.push(`  ${name.padEnd(27)} ${spec.summary}`);
+  }
+  lines.push(
+    "",
+    "全局参数:",
+    "  --profile <name>   选择 profile（默认 defaultProfile / QIYUB_PROFILE）",
+    "  --config <path>    指定配置文件（或 QIYUB_CONFIG）",
+    "  --format table|json|auto",
+    "  --timeout <ms>     覆盖 profile 超时",
+    "  -h, --help / -v, --version",
+    "",
+    "环境变量:",
+    "  QIYUB_CONFIG / QIYUB_PROFILE / QIYUB_APP_KEY / QIYUB_APP_SECRET",
+    "",
+    "权限:",
+    "  profile 的 permissions.mode 默认 readonly；写操作必须显式配置 readwrite。",
+    "  权限拦截发生在请求发出之前，退出码为 3。",
+    "",
+    "示例:",
+    "  qiyub template list",
+    "  qiyub ticket list --staffId 123 --filterId 1",
+    "  qiyub ticket create --title 标题 --content 内容 --staffId 123 --uid user1",
+    "  qiyub ticket detail 4965636 --format json | jq '.data'",
+    "",
+    "退出码: 0 成功 / 1 业务或上游失败 / 2 用法或配置错误 / 3 权限拦截 / 4 网络或超时",
+    ""
+  );
+  return lines.join("\n");
+})();
 
 function errorEnvelope(
   command: string,
@@ -155,7 +192,9 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
       return 0;
     }
     if (values.help || positionals.length === 0 || positionals[0] === "help") {
-      stdout.write(HELP);
+      const target = positionals.find((item) => !item.startsWith("-"));
+      const detail = values.help && target ? commandHelp(target as string) : "";
+      stdout.write(detail || HELP);
       return 0;
     }
 
@@ -190,13 +229,23 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
       profile = { ...profile, timeoutMs: timeoutOverride };
     }
 
+    // Gate before constructing clients so a denied command makes zero requests.
+    const operation = resolveOperation(command, positionals.slice(1));
+    if (operation) {
+      assertPermission(profile.permissions, operation, profile.name);
+    }
+
     const client = deps.clientFactory
       ? deps.clientFactory(profile)
       : new QiyuClient(profile);
+    const wecall = deps.wecallClientFactory
+      ? deps.wecallClientFactory(profile)
+      : new WecallClient(profile);
     const ctx: CommandContext = {
       config,
       profile,
       client,
+      wecall,
       env,
       cwd,
       flags: values,
@@ -212,7 +261,7 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
         result = await runDoctorCommand(ctx);
         break;
       default:
-        throw new UsageError(`未实现的命令 ${command}`);
+        result = await runApiCommand(ctx, command, positionals.slice(1));
     }
 
     for (const warning of result.warnings ?? []) {
