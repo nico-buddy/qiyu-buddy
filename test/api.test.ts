@@ -1,8 +1,8 @@
-import { runApiCommand } from "../src/commands/api";
+import { resolveOperation, runApiCommand } from "../src/commands/api";
 import type { CommandContext } from "../src/commands/types";
 import type { ResolvedConfig, ResolvedProfile } from "../src/config/config";
 import { PermissionError, UsageError } from "../src/errors";
-import type { QiyuApiResult, QiyuClientLike } from "../src/qiyu/client";
+import { extractData, type QiyuApiResult, type QiyuClientLike } from "../src/qiyu/client";
 import type { WecallClientLike } from "../src/qiyu/wecall";
 import { DEFAULT_PERMISSIONS } from "../src/permissions";
 
@@ -17,7 +17,7 @@ class RecordingClient implements QiyuClientLike, WecallClientLike {
   ): Promise<QiyuApiResult> {
     this.calls.push({ pathname, payload });
     return {
-      data: this.raw.data,
+      data: extractData(this.raw),
       raw: this.raw,
       httpStatus: 200,
       durationMs: 1,
@@ -184,5 +184,74 @@ describe("declarative API commands", () => {
   it("reports unknown subcommands", async () => {
     const ctx = makeCtx(new RecordingClient());
     await expect(runApiCommand(ctx, "ticket", ["delete"])).rejects.toThrow(UsageError);
+  });
+
+  it("does not resolve inherited object properties as operations", () => {
+    expect(resolveOperation("wecall", ["constructor"])).toBeUndefined();
+    expect(resolveOperation("ipcc", ["toString"])).toBeUndefined();
+    expect(resolveOperation("template", ["constructor"])).toBeUndefined();
+  });
+
+  it("unwraps plain-text export key and link from message", async () => {
+    const api = new RecordingClient({ code: 200, message: "export-key-123" });
+    const exportResult = await runApiCommand(
+      makeCtx(api, { start: "2024-01-01", end: "2024-01-02" }),
+      "session",
+      ["export"]
+    );
+    expect(exportResult.data).toEqual({ key: "export-key-123" });
+
+    const check = new RecordingClient({ code: 200, message: "https://example.com/file" });
+    const checkResult = await runApiCommand(
+      makeCtx(check, { key: "export-key-123" }),
+      "session",
+      ["export-check"]
+    );
+    expect(checkResult.data).toEqual({ link: "https://example.com/file" });
+  });
+
+  it("wraps ipcc list results in a list field like the SDK", async () => {
+    const api = new RecordingClient({ code: 200, data: "[{\"id\":1}]" });
+    const result = await runApiCommand(
+      makeCtx(api, { startTime: "2024-01-01", endTime: "2024-01-02" }),
+      "ipcc",
+      ["list"]
+    );
+    expect(result.data).toEqual({ list: [{ id: 1 }] });
+  });
+
+  it("rejects an inverted export time range", async () => {
+    const api = new RecordingClient();
+    await expect(
+      runApiCommand(
+        makeCtx(api, { start: "2024-01-03", end: "2024-01-01" }),
+        "session",
+        ["export"]
+      )
+    ).rejects.toThrow(/--start 不能晚于 --end/);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it("allows salary detail without a start time", async () => {
+    const api = new RecordingClient();
+    await runApiCommand(makeCtx(api, { staffId: "9" }), "session", ["salary-detail"]);
+    expect(api.calls[0]?.payload).toEqual({ staffId: 9 });
+  });
+
+  it("validates filter status and converts connectionId to int", async () => {
+    const api = new RecordingClient({ code: 200, message: "7" });
+    await expect(
+      runApiCommand(makeCtx(api, { status: "5" }), "ticket", ["filters"])
+    ).rejects.toThrow(/--status 只能是 0/);
+
+    const ctx = makeCtx(api, {
+      title: "t",
+      content: "c",
+      staffId: "1",
+      uid: "u",
+      connectionId: "123",
+    });
+    await runApiCommand(ctx, "ticket", ["create"]);
+    expect(api.calls[0]?.payload.connectionId).toBe(123);
   });
 });

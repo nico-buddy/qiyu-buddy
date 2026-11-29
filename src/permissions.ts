@@ -44,7 +44,7 @@ function parsePatternList(value: unknown, field: string): string[] {
     if (typeof item !== "string" || item.trim() === "") {
       throw new ConfigError(`${field}[${index}] 必须是非空字符串`);
     }
-    const pattern = item.trim();
+    const pattern = item.trim().toLowerCase();
     if (!PATTERN_RE.test(pattern)) {
       throw new ConfigError(`${field}[${index}] 不是合法的操作模式: ${pattern}`);
     }
@@ -89,17 +89,20 @@ export function matchesPermissionPattern(
   pattern: string,
   operation: OperationRef
 ): boolean {
-  if (pattern === "*") return true;
-  if (pattern === "read" || pattern === "read:*") return operation.access === "read";
-  if (pattern === "write" || pattern === "write:*") return operation.access === "write";
-  if (pattern === `${operation.access}.*` || pattern === `${operation.access}:*`) {
+  // Patterns are normalized at parse time; normalize again here so direct
+  // callers cannot silently disable a deny rule by using uppercase.
+  const normalized = pattern.trim().toLowerCase();
+  if (normalized === "*") return true;
+  if (normalized === "read" || normalized === "read:*") return operation.access === "read";
+  if (normalized === "write" || normalized === "write:*") return operation.access === "write";
+  if (normalized === `${operation.access}.*` || normalized === `${operation.access}:*`) {
     return true;
   }
-  if (pattern.endsWith(".*") || pattern.endsWith(":*")) {
-    const prefix = pattern.slice(0, -2);
+  if (normalized.endsWith(".*") || normalized.endsWith(":*")) {
+    const prefix = normalized.slice(0, -2);
     return operation.id.startsWith(`${prefix}.`);
   }
-  return pattern === operation.id;
+  return normalized === operation.id;
 }
 
 /**

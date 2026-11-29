@@ -70,6 +70,17 @@ describe("permissions model", () => {
     expect(matchesPermissionPattern("ticket.create", READ)).toBe(false);
   });
 
+  it("normalizes pattern case so deny cannot be disabled by capitalization", () => {
+    const p = parsePermissions({ mode: "readwrite", deny: ["TICKET.CREATE"] });
+    expect(p.deny).toEqual(["ticket.create"]);
+    expect(() => assertPermission(p, WRITE, "test")).toThrow(/permissions\.deny/);
+
+    const group = parsePermissions({ mode: "readwrite", deny: ["WECALL.*"] });
+    expect(() =>
+      assertPermission(group, { id: "wecall.task-save", access: "write" }, "test")
+    ).toThrow(/permissions\.deny/);
+  });
+
   it("rejects invalid configuration", () => {
     expect(() => parsePermissions({ mode: "admin" })).toThrow(ConfigError);
     expect(() => parsePermissions({ allow: "ticket.list" })).toThrow(ConfigError);

@@ -14,6 +14,8 @@ type ResponseKind =
   | "messageId"
   | "messageStatus"
   | "messageJson"
+  | "messageKey"
+  | "messageLink"
   | "plain";
 
 interface ApiParam {
@@ -118,6 +120,11 @@ export const API_COMMANDS: Record<string, ApiCommand> = {
           { flag: "staffId", kind: "int" },
           { flag: "status", kind: "int" },
         ],
+        validate: (body) => {
+          if (body.status !== undefined && ![0, 1].includes(Number(body.status))) {
+            throw new ParamError("--status 只能是 0（全部）或 1（已启用）");
+          }
+        },
       },
       create: {
         id: "ticket.create",
@@ -141,7 +148,7 @@ export const API_COMMANDS: Record<string, ApiCommand> = {
           { flag: "targetStaffId", kind: "int" },
           { flag: "priority", kind: "int" },
           { flag: "templateId", kind: "int" },
-          { flag: "connectionId", kind: "string" },
+          { flag: "connectionId", kind: "int" },
           { flag: "followerIds", kind: "csv" },
           { flag: "attachments", kind: "json" },
           { flag: "customFields", kind: "json" },
@@ -312,7 +319,7 @@ export const API_COMMANDS: Record<string, ApiCommand> = {
         summary: "客服薪资明细",
         params: [
           { flag: "staffId", kind: "int", required: true },
-          { flag: "startTime", kind: "ms", required: true },
+          { flag: "startTime", kind: "ms" },
         ],
       },
       workload: {
@@ -349,16 +356,25 @@ export const API_COMMANDS: Record<string, ApiCommand> = {
         access: "write",
         path: "export/session",
         summary: "创建会话导出任务（写操作）",
+        // BaseDiyMessageResponse('key'): plain-text message -> data.key
+        response: "messageKey",
         params: [
           { flag: "start", kind: "ms", required: true },
           { flag: "end", kind: "ms", required: true },
         ],
+        validate: (body) => {
+          if (Number(body.start) > Number(body.end)) {
+            throw new ParamError("--start 不能晚于 --end");
+          }
+        },
       },
       "export-check": {
         id: "session.export-check",
         access: "read",
         path: "export/session/check",
         summary: "查询会话导出任务",
+        // BaseDiyMessageResponse('link'): plain-text message -> data.link
+        response: "messageLink",
         params: [{ flag: "key", kind: "string", required: true }],
       },
       "export-one": {
@@ -563,14 +579,22 @@ const TEMPLATE_ALIASES: Record<string, string> = {
 export function resolveOperation(command: string, args: string[]): OperationRef | undefined {
   if (command === "doctor") return FIXED_OPERATIONS["doctor.run"];
   if (command === "template") {
-    const sub = TEMPLATE_ALIASES[args[0] ?? "list"] ?? args[0] ?? "list";
-    return FIXED_OPERATIONS[`template.${sub}`];
+    const requested = args[0] ?? "list";
+    const alias = Object.hasOwn(TEMPLATE_ALIASES, requested)
+      ? TEMPLATE_ALIASES[requested]
+      : undefined;
+    const key = `template.${alias ?? requested}`;
+    return Object.hasOwn(FIXED_OPERATIONS, key) ? FIXED_OPERATIONS[key] : undefined;
   }
   const spec = API_COMMANDS[command];
-  if (!spec) return undefined;
+  if (!spec || !Object.hasOwn(API_COMMANDS, command)) return undefined;
   const requested = args[0];
   if (!requested) return undefined;
-  const sub = spec.aliases?.[requested] ?? requested;
+  const alias = spec.aliases && Object.hasOwn(spec.aliases, requested)
+    ? spec.aliases[requested]
+    : undefined;
+  const sub = alias ?? requested;
+  if (!Object.hasOwn(spec.ops, sub)) return undefined;
   const op = spec.ops[sub];
   return op ? { id: op.id, access: op.access } : undefined;
 }
@@ -605,13 +629,18 @@ export async function runApiCommand(
   args: string[]
 ): Promise<CommandResult> {
   const spec = API_COMMANDS[command];
-  if (!spec) throw new UsageError(`未知命令 "${command}"`);
+  if (!spec || !Object.hasOwn(API_COMMANDS, command)) {
+    throw new UsageError(`未知命令 "${command}"`);
+  }
   const requested = args[0];
   if (!requested) {
     throw new UsageError(`缺少子命令：qiyub ${command} <${Object.keys(spec.ops).join("|")}>`);
   }
-  const sub = spec.aliases?.[requested] ?? requested;
-  const op = spec.ops[sub];
+  const alias = spec.aliases && Object.hasOwn(spec.aliases, requested)
+    ? spec.aliases[requested]
+    : undefined;
+  const sub = alias ?? requested;
+  const op = Object.hasOwn(spec.ops, sub) ? spec.ops[sub] : undefined;
   if (!op) {
     throw new UsageError(
       `未知子命令 "${command} ${requested}"（可用：${Object.keys(spec.ops).join(" / ")}）`
@@ -733,10 +762,19 @@ function normalizeResponse(op: ApiOperation, result: QiyuApiResult): unknown {
   const messageText = typeof message === "string" ? message : undefined;
 
   switch (op.response ?? "auto") {
+    case "dataJson": {
+      const data = result.data;
+      if (Array.isArray(data)) return { list: data };
+      return data ?? { list: [] };
+    }
     case "messageId":
       return messageText && messageText.trim() !== "" ? { id: messageText } : result.data;
     case "messageStatus":
       return messageText !== undefined ? { status: messageText } : result.data;
+    case "messageKey":
+      return messageText !== undefined ? { key: messageText } : result.data;
+    case "messageLink":
+      return messageText !== undefined ? { link: messageText } : result.data;
     case "messageJson": {
       if (messageText) {
         try {

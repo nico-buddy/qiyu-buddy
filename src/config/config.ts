@@ -81,17 +81,18 @@ export function expandHome(value: string, homeDir: string): string {
 export function candidateConfigPaths(
   cwd: string,
   homeDir: string,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env
 ): string[] {
   const userConfig =
     platform === "win32"
       ? path.join(
-          process.env.APPDATA ?? path.join(homeDir, "AppData", "Roaming"),
+          env.APPDATA ?? path.join(homeDir, "AppData", "Roaming"),
           "qiyub",
           "config.json"
         )
       : path.join(
-          process.env.XDG_CONFIG_HOME ?? path.join(homeDir, ".config"),
+          env.XDG_CONFIG_HOME ?? path.join(homeDir, ".config"),
           "qiyub",
           "config.json"
         );
@@ -218,13 +219,15 @@ export function loadConfig(options: LoadConfigOptions): ResolvedConfig {
   const explicit = options.configPath ?? options.env.QIYUB_CONFIG;
   const candidates = explicit
     ? [expandHome(explicit, homeDir)]
-    : candidateConfigPaths(options.cwd, homeDir, platform);
+    : candidateConfigPaths(options.cwd, homeDir, platform, options.env);
 
   const configPath = candidates.find((candidate) => fs.existsSync(candidate));
   if (!configPath) {
     throw new ConfigError(
-      "找不到配置文件。把 qiyub.config.example.json 复制为 qiyub.config.json，" +
-        "或用 --config / QIYUB_CONFIG 指定路径"
+      explicit
+        ? `指定的配置文件不存在: ${candidates[0]}`
+        : "找不到配置文件。把 qiyub.config.example.json 复制为 qiyub.config.json，" +
+            "或用 --config / QIYUB_CONFIG 指定路径"
     );
   }
 

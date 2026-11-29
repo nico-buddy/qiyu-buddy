@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import {
+  candidateConfigPaths,
   loadConfig,
   pickProfileName,
   resolveProfile,
@@ -100,5 +101,23 @@ describe("config", () => {
       `AAAA${"*".repeat(24)}4444`
     );
     expect(maskSecret("short")).toBe("*****");
+  });
+
+  it("uses the injected env for user config paths", () => {
+    const paths = candidateConfigPaths("/work", "/home/u", "linux", {
+      XDG_CONFIG_HOME: "/custom-xdg",
+    });
+    expect(paths[2]).toBe(path.join("/custom-xdg", "qiyub", "config.json"));
+  });
+
+  it("reports the explicit config path when it is missing", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qiyub-missing-"));
+    try {
+      expect(() =>
+        loadConfig({ configPath: path.join(dir, "nope.json"), env: {}, cwd: dir, homeDir: dir })
+      ).toThrow(/指定的配置文件不存在/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

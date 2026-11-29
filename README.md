@@ -48,6 +48,8 @@ cp qiyub.config.example.json qiyub.config.json   # 已被 .gitignore 忽略
 
 凭据来源优先级：环境变量 `QIYUB_APP_KEY` / `QIYUB_APP_SECRET` → profile 的 `appKeyEnv` / `appSecretEnv` → 内联 `appKey` / `appSecret`。工作目录下的 `.env` 会自动加载，不覆盖已有环境变量。
 
+**安全提示**：`baseUrl` 用 `http://` 时，appKey、appSecret 参与签名的请求体和响应会明文传输。如果服务端支持 HTTPS，务必改用 `https://`。示例配置沿用 PHP SDK 文档里的 `http://` 形式，上线前请自行确认。
+
 配置文件查找顺序：`--config` → `QIYUB_CONFIG` → `./qiyub.config.json` → 工具目录的 `qiyub.config.json` → `%APPDATA%\qiyub\config.json`（Linux/macOS 为 `~/.config/qiyub/config.json`）。
 
 ## 权限控制

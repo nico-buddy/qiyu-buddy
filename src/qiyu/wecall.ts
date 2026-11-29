@@ -31,10 +31,7 @@ export class WecallClient implements WecallClientLike {
     const started = Date.now();
     const body = JSON.stringify(payload ?? {});
     const timestamp = String(Date.now());
-    const signature = crypto
-      .createHmac("sha256", this.profile.appSecret)
-      .update(timestamp + body, "utf8")
-      .digest("hex");
+    const signature = wecallSignature(this.profile.appSecret, timestamp, body);
     const url = `${this.profile.baseUrl}/${pathname.replace(/^\/+/, "")}`;
 
     const response = await request(url, {
@@ -67,11 +64,23 @@ export class WecallClient implements WecallClientLike {
     }
 
     const raw = parsed as Record<string, unknown>;
+    const message = firstString(raw, ["msg", "Message", "message"]);
     if (response.status >= 400) {
-      const message = firstString(raw, ["msg", "Message", "message"]);
       throw new UpstreamError(message ?? `外呼接口 HTTP ${response.status}`, {
         httpStatus: response.status,
         apiCode: firstCode(raw),
+        apiMessage: message,
+        uri: url,
+      });
+    }
+
+    // The PHP SDK only checks HTTP status, but a 200 carrying a business
+    // failure would otherwise be reported as success by the CLI.
+    const apiCode = firstCode(raw);
+    if (apiCode !== undefined && !isSuccessCode(apiCode)) {
+      throw new UpstreamError(message ?? `外呼接口业务失败 code=${String(apiCode)}`, {
+        httpStatus: response.status,
+        apiCode,
         apiMessage: message,
         uri: url,
       });
@@ -86,18 +95,28 @@ export class WecallClient implements WecallClientLike {
   }
 }
 
-/** Exposed for deterministic signature tests. */
+/**
+ * WecallClient.php sorts query params by key and concatenates values only:
+ *   needSign = timestamp + implode('', array_values(ksort($query))) + body
+ */
 export function wecallSignature(
   secret: string,
   timestamp: string,
   body: string,
-  queryValues: string[] = []
+  query: Record<string, string> = {}
 ): string {
-  const sorted = [...queryValues].sort();
+  const values = Object.keys(query)
+    .sort()
+    .map((key) => query[key] ?? "");
   return crypto
     .createHmac("sha256", secret)
-    .update(timestamp + sorted.join("") + body, "utf8")
+    .update(timestamp + values.join("") + body, "utf8")
     .digest("hex");
+}
+
+function isSuccessCode(value: number | string): boolean {
+  const code = Number(value);
+  return code === 0 || code === 200;
 }
 
 function firstString(record: Record<string, unknown>, keys: string[]): string | undefined {

@@ -14,10 +14,10 @@ describe("wecall signing", () => {
   it("sorts query values by key before signing", () => {
     const timestamp = "1700000000123";
     const body = "{}";
-    const sorted = wecallSignature(SECRET, timestamp, body, ["b=2", "a=1"]);
+    const sorted = wecallSignature(SECRET, timestamp, body, { b: "2", a: "1" });
     const expected = crypto
       .createHmac("sha256", SECRET)
-      .update(timestamp + "a=1b=2" + body, "utf8")
+      .update(timestamp + "12" + body, "utf8")
       .digest("hex");
     expect(sorted).toBe(expected);
   });
