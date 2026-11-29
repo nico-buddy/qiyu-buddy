@@ -1,0 +1,38 @@
+{
+  "name": "qiyu-buddy",
+  "version": "0.1.0",
+  "description": "Read-only Qiyu (NetEase) ticket template CLI for humans and AI agents",
+  "bin": {
+    "qiyub": "dist/cli.js"
+  },
+  "main": "dist/main.js",
+  "files": [
+    "dist",
+    "qiyub.config.example.json"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/cli.js",
+    "test": "jest --runInBand",
+    "typecheck": "tsc --noEmit -p tsconfig.test.json"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "keywords": [
+    "qiyu",
+    "qiyukf",
+    "ticket",
+    "template",
+    "cli",
+    "read-only"
+  ],
+  "license": "ISC",
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "^26.1.1",
+    "jest": "^30.4.2",
+    "ts-jest": "^29.4.11",
+    "typescript": "5.7"
+  }
+}

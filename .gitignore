@@ -1,0 +1,17 @@
+node_modules/
+dist/
+qiyub.config.json
+*.log
+.qiyub/
+
+# 本地凭据与隐私数据
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.workbuddy-ai/
+.DS_Store
+Thumbs.db
