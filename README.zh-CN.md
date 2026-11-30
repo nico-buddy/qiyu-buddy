@@ -4,6 +4,30 @@
 
 **所有写操作都受 profile 权限配置控制。权限拦截发生在请求发出之前，被拦截时退出码为 3，不会碰服务端。**
 
+## 作为 Plugin 安装（AI agent 推荐）
+
+CLI `undefined` 随 plugin 包一起分发在插件根目录 `bin/`，插件启用后自动进入 PATH，无需 `npm link`。同时附带 `undefined` skill，让 agent 知道在什么场景用哪个命令。
+
+发布包由 GitHub Actions 构建（tag `v*` 或手动触发 CI），四种格式同时产出：
+
+| 目标 | Manifest 位置 |
+|---|---|
+| WorkBuddy / CodeBuddy | `.codebuddy-plugin/plugin.json` |
+| Claude Code | `.claude-plugin/plugin.json` |
+| Cursor | `.cursor-plugin/plugin.json` |
+| Agent Plugins 开放标准 | 根目录 `plugin.json` |
+
+CI 只上传构建产物 artifact（`buddy-plugin-packages`），不推送市场仓库。想随更新保留自己的场景，请用 buddy-kit 安装：
+
+```bash
+npm install -g github:nico-buddy/buddy-kit
+buddy-kit catalog add gh https://github.com/nico-buddy --scan
+buddy-kit install qiyu@gh
+buddy-kit scenario path qiyu   # 查看可写的场景目录
+```
+
+skill 的 `scenarios/` 目录归使用者所有：新建 `xxx.md` 并在 `INDEX.md` 登记触发条件即可，无需改 `SKILL.md`，安装/更新也不会覆盖它。发布包只带空模板，你本地写的场景不会被打包出去。
+
 ## 安装
 
 ```bash

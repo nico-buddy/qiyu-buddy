@@ -15,3 +15,7 @@ qiyub.config.json
 .workbuddy-ai/
 .DS_Store
 Thumbs.db
+
+# 本地验证归档（不提交）
+dist-archived-*/
+dist-old-*/

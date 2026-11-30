@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "name": "qiyu",
+  "version_string": "0.1.0",
+  "description": "七鱼工单模板查询 CLI（qiyub）与路由 playbook",
+  "cli": {
+    "bin": "qiyub",
+    "path": ".",
+    "bundle": "dist/qiyub"
+  },
+  "playbook": {
+    "skill": "qiyu-playbook",
+    "base": "skills/base"
+  },
+  "targets": [
+    "workbuddy",
+    "claude-code",
+    "cursor",
+    "agent-plugin"
+  ]
+}
