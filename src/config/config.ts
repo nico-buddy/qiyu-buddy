@@ -97,7 +97,9 @@ export function candidateConfigPaths(
           "config.json"
         );
   // Fallback so a linked global `qiyub` works from any directory.
-  const packageConfig = path.resolve(__dirname, "../../qiyub.config.json");
+  // 单文件 bundle 的 __dirname 是 <pkg>/dist，tsc 产物也是 <repo>/dist。
+  // 两者向上一级才是包/仓库根，原先向上两级会跳到 node_modules/ 导致找不到配置。
+  const packageConfig = path.resolve(__dirname, "../qiyub.config.json");
   return [path.join(cwd, "qiyub.config.json"), packageConfig, userConfig];
 }
 
